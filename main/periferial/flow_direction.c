@@ -50,8 +50,17 @@ void flow_direction_init(void)
 //------------------------------------------------------------------------------
 void flow_direction_set(position_flow_direction_e position)
 {
-    modbus_master_set_value(MODBUS_FLOW_DIRECTION_ANGLE, angle_flow[position]);
-    ESP_LOGI(TAG, "Set flow direction angle position %d to %d", position, angle_flow[position]);
+    static int last_position = -1;
+    static uint16_t last_angle = 0xFFFF;
+
+    uint16_t angle = angle_flow[position];
+    if((int)position == last_position && angle == last_angle)
+        return;
+
+    last_position = (int)position;
+    last_angle = angle;
+    modbus_master_set_value(MODBUS_FLOW_DIRECTION_ANGLE, angle);
+    ESP_LOGI(TAG, "Set flow direction angle position %d to %d", position, angle);
 }
 //------------------------------------------------------------------------------
 void flow_direction_set_parameters_angle(position_flow_direction_e position, uint16_t angle)
@@ -73,7 +82,6 @@ void flow_direction_set_parameters_angle(position_flow_direction_e position, uin
 //------------------------------------------------------------------------------
 uint16_t flow_direction_get_parameters_angle(position_flow_direction_e position)
 {
-    ESP_LOGI(TAG, "Get parameters flow direction angle position %d: %d", position, angle_flow[position]);
     return angle_flow[position];
 }
 //------------------------------------------------------------------------------

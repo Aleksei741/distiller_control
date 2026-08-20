@@ -68,6 +68,8 @@
                 <div class="submenu">
                     <div onclick="switchSections('tempsensor')">Датчики температуры</div>
                     <div onclick="switchSections('flowdirection')">Направление шланга</div>
+                    <div onclick="switchSections('mode-params')">Параметры режимов</div>
+                    <div onclick="switchSections('fan')">Вентилятор</div>
                     <div onclick="switchSections('pid-autoclave')">ПИД автоклав</div>
                     <div onclick="beep(2000, 10)">beep</div>
                 </div>
@@ -75,98 +77,206 @@
         </div>
     </header>
 
+    <!-- Полоса текущего режима: видна на всех экранах и у всех клиентов -->
+    <div id="run-status-bar">
+        <span id="run-status-mode">Режим: —</span>
+        <span id="run-status-stage">Стадия: —</span>
+        <span id="run-status-temps">Куб — / Колонна —</span>
+        <span id="run-status-power">ТЭН —%</span>
+        <span id="run-status-fan">Вент —%</span>
+        <span id="run-status-extra"></span>
+    </div>
+
     <div class="container">  
         <section id="status-section">
-            <svg id="column-svg" viewBox="0 0 300 520" style="width:260px; display:block; margin:0 auto;">         
-                <!-- Градиенты для колонны -->
+            <div class="column-stage">
+            <svg id="column-svg" viewBox="0 0 360 600" role="img" aria-label="Джин-колонна">
                 <defs>
-                    <!-- Единый градиент для трубы, привязан к координатам SVG -->
-                    <linearGradient id="tempColumnGradient" gradientUnits="userSpaceOnUse" x1="0" y1="360" x2="0" y2="25">
-                        <stop offset="0%" id="col-G0" style="stop-color:#3b82f6;stop-opacity:1" />
-                        <stop offset="50%" id="col-G50" style="stop-color:#2ecc71;stop-opacity:1" />
-                        <stop offset="100%" id="col-G100" style="stop-color:#e74c3c;stop-opacity:1" />
-                    </linearGradient>
-                    
-                    <!-- Неиспользуемый градиент для совместимости с логикой app.js -->
-                    <linearGradient id="tempCubeGradient" x1="0%" y1="100%" x2="0%" y2="0%">
-                        <stop offset="0%" id="cube-G0" style="stop-color:#3b82f6;stop-opacity:1" />
-                        <stop offset="50%" id="cube-G50" style="stop-color:#2ecc71;stop-opacity:1" />
-                        <stop offset="100%" id="cube-G100" style="stop-color:#e74c3c;stop-opacity:1" />
+                    <!-- Температура колонны: низ (куб) → верх (датчик колонны), координаты SVG -->
+                    <linearGradient id="tempColumnGradient" gradientUnits="userSpaceOnUse" x1="150" y1="400" x2="150" y2="78">
+                        <stop offset="0%"   id="col-G0"   stop-color="#3b82f6"/>
+                        <stop offset="20%"  id="col-G20"  stop-color="#3b82f6"/>
+                        <stop offset="40%"  id="col-G40"  stop-color="#22c55e"/>
+                        <stop offset="60%"  id="col-G60"  stop-color="#eab308"/>
+                        <stop offset="80%"  id="col-G80"  stop-color="#f97316"/>
+                        <stop offset="100%" id="col-G100" stop-color="#ef4444"/>
                     </linearGradient>
 
-                    <!-- Металлический блеск для куба и холодильников -->
+                    <!-- Жидкость в кубе: дно горячее, поверхность чуть холоднее -->
+                    <linearGradient id="tempCubeGradient" gradientUnits="userSpaceOnUse" x1="150" y1="548" x2="150" y2="412">
+                        <stop offset="0%"   id="cube-G0"   stop-color="#ef4444"/>
+                        <stop offset="55%"  id="cube-G50"  stop-color="#f97316"/>
+                        <stop offset="100%" id="cube-G100" stop-color="#3b82f6"/>
+                    </linearGradient>
+
                     <linearGradient id="metal" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stop-color="#999999"/>
-                        <stop offset="25%" stop-color="#eeeeee"/>
-                        <stop offset="50%" stop-color="#bbbbbb"/>
-                        <stop offset="75%" stop-color="#eeeeee"/>
-                        <stop offset="100%" stop-color="#888888"/>
+                        <stop offset="0%" stop-color="#6b7280"/>
+                        <stop offset="22%" stop-color="#e5e7eb"/>
+                        <stop offset="50%" stop-color="#9ca3af"/>
+                        <stop offset="78%" stop-color="#f3f4f6"/>
+                        <stop offset="100%" stop-color="#4b5563"/>
                     </linearGradient>
 
-                    <linearGradient id="metal-dark" x1="0%" y1="0%" x2="100%" y2="0%">
-                        <stop offset="0%" stop-color="#777777"/>
-                        <stop offset="25%" stop-color="#cccccc"/>
-                        <stop offset="50%" stop-color="#999999"/>
-                        <stop offset="75%" stop-color="#cccccc"/>
-                        <stop offset="100%" stop-color="#666666"/>
+                    <linearGradient id="metal-dark" x1="0%" y1="0%" x2="100%" y2="8%">
+                        <stop offset="0%" stop-color="#4b5563"/>
+                        <stop offset="30%" stop-color="#9ca3af"/>
+                        <stop offset="50%" stop-color="#6b7280"/>
+                        <stop offset="80%" stop-color="#d1d5db"/>
+                        <stop offset="100%" stop-color="#374151"/>
                     </linearGradient>
+
+                    <linearGradient id="glass-shine" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35"/>
+                        <stop offset="35%" stop-color="#ffffff" stop-opacity="0.05"/>
+                        <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+                    </linearGradient>
+
+                    <linearGradient id="cool-jacket" gradientUnits="userSpaceOnUse" x1="230" y1="280" x2="230" y2="78">
+                        <stop offset="0%" id="rad-G0" stop-color="#93c5fd"/>
+                        <stop offset="100%" id="rad-G100" stop-color="#1d4ed8"/>
+                    </linearGradient>
+
+                    <clipPath id="cube-clip">
+                        <path d="M 78 422
+                                 Q 78 408 150 402
+                                 Q 222 408 222 422
+                                 L 218 532
+                                 Q 218 550 150 550
+                                 Q 82 550 82 532 Z"/>
+                    </clipPath>
+
+                    <filter id="soft-glow" x="-40%" y="-40%" width="180%" height="180%">
+                        <feGaussianBlur stdDeviation="7" result="b"/>
+                        <feMerge>
+                            <feMergeNode in="b"/>
+                            <feMergeNode in="SourceGraphic"/>
+                        </feMerge>
+                    </filter>
                 </defs>
-                                
-                <!-- Единая труба колонны (окантовка) -->
-                <path d="M 150 380 L 150 40 Q 150 25 165 25 L 195 25 Q 210 25 210 40 L 210 300" 
-                      fill="none" stroke="#444" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" />
-                      
-                <!-- Единая труба колонны (градиент температуры) -->
-                <path d="M 150 380 L 150 40 Q 150 25 165 25 L 195 25 Q 210 25 210 40 L 210 300" 
-                      fill="none" stroke="url(#tempColumnGradient)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" />
 
-                <!-- Куб (основание) -->
-                <rect x="80" y="360" width="140" height="140" rx="15" fill="url(#metal)" stroke="#444" stroke-width="3"/>
-                <!-- Жидкость в кубе для красоты -->
-                <rect x="83" y="430" width="134" height="67" rx="12" fill="#3b82f6" opacity="0.3" />
-                <text x="150" y="490" text-anchor="middle" font-size="16" font-weight="bold" fill="#444">Куб</text>                
+                <!-- Тень под кубом -->
+                <ellipse cx="150" cy="568" rx="96" ry="11" fill="rgba(0,0,0,0.28)"/>
+
+                <!-- Свечение ТЭНа -->
+                <ellipse id="heat-glow" cx="150" cy="548" rx="78" ry="20" fill="#ff5a1f" opacity="0" filter="url(#soft-glow)"/>
+
+                <!-- Куб: металлический корпус -->
+                <path d="M 76 422 Q 76 406 150 400 Q 224 406 224 422 L 220 534 Q 220 554 150 554 Q 80 554 80 534 Z"
+                      fill="url(#metal)" stroke="#2f3540" stroke-width="2.4"/>
+                <ellipse cx="150" cy="408" rx="74" ry="16" fill="url(#metal)" stroke="#2f3540" stroke-width="2"/>
+                <ellipse cx="150" cy="405" rx="58" ry="10" fill="#6b7280" opacity="0.35"/>
+
+                <!-- Жидкость + пузырьки -->
+                <g clip-path="url(#cube-clip)">
+                    <rect x="76" y="400" width="150" height="160" fill="url(#tempCubeGradient)"/>
+                    <rect x="76" y="412" width="150" height="18" fill="#ffffff" opacity="0.12"/>
+                    <g id="bubbles-group"></g>
+                </g>
+
+                <!-- Обод люка куба -->
+                <ellipse cx="150" cy="402" rx="18" ry="7" fill="#4b5563" stroke="#1f2937" stroke-width="1.5"/>
+                <ellipse cx="150" cy="401" rx="10" ry="4" fill="url(#tempColumnGradient)"/>
+
+                <!-- Вертикальная царга -->
+                <rect x="136" y="78" width="28" height="326" rx="13" fill="#374151" stroke="#1f2937" stroke-width="2"/>
+                <rect x="140" y="82" width="20" height="318" rx="10" fill="url(#tempColumnGradient)"/>
+                <rect x="142" y="86" width="6" height="308" rx="3" fill="url(#glass-shine)"/>
 
                 <!-- Дефлегматор -->
-                <rect x="125" y="70" width="50" height="110" rx="6" fill="url(#metal-dark)" stroke="#444" stroke-width="3"/>
-                <text x="115" y="125" text-anchor="middle" transform="rotate(-90 115 125)" font-size="14" font-weight="bold" fill="#222">Дефлегматор</text>
-                
+                <rect x="122" y="92" width="56" height="118" rx="10" fill="url(#metal-dark)" stroke="#1f2937" stroke-width="2"/>
+                <rect x="126" y="98" width="48" height="106" rx="8" fill="url(#cool-jacket)" opacity="0.45"/>
+                <line x1="128" y1="118" x2="172" y2="118" stroke="#e5e7eb" stroke-width="1.4" opacity="0.7"/>
+                <line x1="128" y1="138" x2="172" y2="138" stroke="#e5e7eb" stroke-width="1.4" opacity="0.7"/>
+                <line x1="128" y1="158" x2="172" y2="158" stroke="#e5e7eb" stroke-width="1.4" opacity="0.7"/>
+                <line x1="128" y1="178" x2="172" y2="178" stroke="#e5e7eb" stroke-width="1.4" opacity="0.7"/>
+                <text x="96" y="156" text-anchor="middle" transform="rotate(-90 96 156)" class="svg-label">Дефлегматор</text>
+
+                <!-- Отвод на холодильник -->
+                <path d="M 164 78 Q 190 58 230 78"
+                      fill="none" stroke="#1f2937" stroke-width="16" stroke-linecap="round"/>
+                <path d="M 164 78 Q 190 58 230 78"
+                      fill="none" stroke="url(#tempColumnGradient)" stroke-width="10" stroke-linecap="round"/>
+
                 <!-- Холодильник -->
-                <rect x="185" y="70" width="50" height="200" rx="6" fill="url(#metal-dark)" stroke="#444" stroke-width="3"/>
-                <text x="245" y="170" text-anchor="middle" transform="rotate(90 245 170)" font-size="14" font-weight="bold" fill="#222">Холодильник</text>
+                <rect x="208" y="78" width="44" height="210" rx="12" fill="url(#metal-dark)" stroke="#1f2937" stroke-width="2"/>
+                <rect x="214" y="86" width="32" height="194" rx="9" fill="url(#cool-jacket)" opacity="0.55"/>
+                <rect x="226" y="90" width="8" height="186" rx="4" fill="#e0f2fe" opacity="0.55"/>
+                <line x1="214" y1="120" x2="246" y2="120" stroke="#e5e7eb" stroke-width="1.3" opacity="0.65"/>
+                <line x1="214" y1="150" x2="246" y2="150" stroke="#e5e7eb" stroke-width="1.3" opacity="0.65"/>
+                <line x1="214" y1="180" x2="246" y2="180" stroke="#e5e7eb" stroke-width="1.3" opacity="0.65"/>
+                <line x1="214" y1="210" x2="246" y2="210" stroke="#e5e7eb" stroke-width="1.3" opacity="0.65"/>
+                <line x1="214" y1="240" x2="246" y2="240" stroke="#e5e7eb" stroke-width="1.3" opacity="0.65"/>
+                <text x="278" y="186" text-anchor="middle" transform="rotate(90 278 186)" class="svg-label">Холодильник</text>
 
-                <!-- Выход продукта (капельки) -->
-                <circle cx="210" cy="310" r="4" fill="#60a5fa" opacity="0.8">
-                    <animate attributeName="cy" values="310; 330" dur="1s" repeatCount="indefinite"/>
-                    <animate attributeName="opacity" values="0.8; 0" dur="1s" repeatCount="indefinite"/>
-                </circle>
-                <circle cx="210" cy="320" r="4" fill="#60a5fa" opacity="0.4">
-                    <animate attributeName="cy" values="320; 340" dur="1s" repeatCount="indefinite"/>
-                    <animate attributeName="opacity" values="0.4; 0" dur="1s" repeatCount="indefinite"/>
-                </circle>
+                <!-- Слив продукта -->
+                <path d="M 230 286 L 230 312" stroke="#1f2937" stroke-width="6" stroke-linecap="round"/>
+                <path d="M 230 286 L 230 312" stroke="#93c5fd" stroke-width="3" stroke-linecap="round"/>
+                <g id="product-drops">
+                    <circle cx="230" cy="318" r="4" fill="#7dd3fc">
+                        <animate attributeName="cy" values="318;348" dur="1.1s" repeatCount="indefinite"/>
+                        <animate attributeName="opacity" values="0.9;0" dur="1.1s" repeatCount="indefinite"/>
+                    </circle>
+                    <circle cx="230" cy="330" r="3.2" fill="#38bdf8">
+                        <animate attributeName="cy" values="330;360" dur="1.1s" begin="0.35s" repeatCount="indefinite"/>
+                        <animate attributeName="opacity" values="0.7;0" dur="1.1s" begin="0.35s" repeatCount="indefinite"/>
+                    </circle>
+                    <ellipse cx="230" cy="362" rx="10" ry="4" fill="#38bdf8" opacity="0.35"/>
+                </g>
 
-                <!-- Динамические Пузырьки -->
-                <g id="bubbles-group"></g>
-                <circle id="vapor" cx="150" cy="360" r="5" fill="orange" display="none"/>
-
-                <!-- Метки около куба -->
-                <text id="temp-cube-label" x="150" y="390" text-anchor="middle" font-size="20" fill="#222" stroke="#fff" stroke-width="3" paint-order="stroke" font-weight="bold">
-                    🌡️ <tspan id="temp-cube">--</tspan>°C
-                </text>
-                <text id="ten-power-label" x="150" y="420" text-anchor="middle" font-size="20" fill="#222" stroke="#fff" stroke-width="3" paint-order="stroke" font-weight="bold">
-                    🔥 <tspan id="ten-power">--</tspan>%
-                </text>
-                <text id="fan-speed-percent-label" x="40" y="490" text-anchor="middle" font-size="20" fill="#222" stroke="#fff" stroke-width="3" paint-order="stroke" font-weight="bold">
-                    ❄️ <tspan id="fan-speed-percent">--</tspan>%
-                </text>
-                <text id="radiator-temperature-label" x="40" y="460" text-anchor="middle" font-size="20" fill="#222" stroke="#fff" stroke-width="3" paint-order="stroke" font-weight="bold">
-                    🌡️ <tspan id="radiator-temperature">--</tspan>°C
-                </text>
-
-                <!-- Метка температуры колонны -->
-                <text id="temp-column-label" x="180" y="18" text-anchor="middle" font-size="20" fill="#222" stroke="#fff" stroke-width="3" paint-order="stroke" font-weight="bold">
-                    🌡️ <tspan id="temp-column">--</tspan>°C
-                </text>
+                <!-- Бейджи температур на схеме -->
+                <g class="svg-badge" transform="translate(150 70)">
+                    <rect x="-46" y="-18" width="92" height="26" rx="13" fill="rgba(15,23,42,0.78)"/>
+                    <text x="0" y="1" text-anchor="middle">
+                        <tspan id="svg-temp-column">--</tspan>°C
+                    </text>
+                </g>
+                <g class="svg-badge" transform="translate(150 478)">
+                    <rect x="-46" y="-18" width="92" height="26" rx="13" fill="rgba(15,23,42,0.72)"/>
+                    <text x="0" y="1" text-anchor="middle">
+                        <tspan id="svg-temp-cube">--</tspan>°C
+                    </text>
+                </g>
+                <text x="150" y="528" text-anchor="middle" class="svg-caption">Куб</text>
             </svg>
+            </div>
+
+            <div class="live-params">
+                <div class="live-param" id="param-cube">
+                    <div class="live-param-swatch" id="param-cube-swatch"></div>
+                    <div class="live-param-body">
+                        <div class="live-param-label">Куб</div>
+                        <div class="live-param-value"><span id="temp-cube">--</span><span class="live-param-unit">°C</span></div>
+                    </div>
+                </div>
+                <div class="live-param" id="param-column">
+                    <div class="live-param-swatch" id="param-column-swatch"></div>
+                    <div class="live-param-body">
+                        <div class="live-param-label">Колонна</div>
+                        <div class="live-param-value"><span id="temp-column">--</span><span class="live-param-unit">°C</span></div>
+                    </div>
+                </div>
+                <div class="live-param" id="param-ten">
+                    <div class="live-param-swatch" id="param-ten-swatch"></div>
+                    <div class="live-param-body">
+                        <div class="live-param-label">ТЭН</div>
+                        <div class="live-param-value"><span id="ten-power">--</span><span class="live-param-unit">%</span></div>
+                    </div>
+                </div>
+                <div class="live-param" id="param-fan">
+                    <div class="live-param-swatch" id="param-fan-swatch"></div>
+                    <div class="live-param-body">
+                        <div class="live-param-label">Вентилятор</div>
+                        <div class="live-param-value"><span id="fan-speed-percent">--</span><span class="live-param-unit">%</span></div>
+                    </div>
+                </div>
+                <div class="live-param live-param-wide" id="param-radiator">
+                    <div class="live-param-swatch" id="param-radiator-swatch"></div>
+                    <div class="live-param-body">
+                        <div class="live-param-label">Радиатор холодильника</div>
+                        <div class="live-param-value"><span id="radiator-temperature">--</span><span class="live-param-unit">°C</span></div>
+                    </div>
+                </div>
+            </div>
         </section>
 
         <section id="control-section">
@@ -178,7 +288,7 @@
                     <input type="radio" name="mode" value="wash-distillation"> Перегон браги
                 </label>
                 <label>
-                    <input type="radio" name="mode" value="spirit-rectification"> Дистиляция
+                    <input type="radio" name="mode" value="spirit-rectification"> Дробная перегонка
                 </label>
                 <label>
                     <input type="radio" name="mode" value="autoclave"> Автоклав
@@ -191,16 +301,28 @@
 
             </div>
 
-            <div id="auto-control" style="display:none;">
-                <select id="auto-stage">
-                    <option value="1">Этап 1</option>
-                    <option value="2">Этап 2</option>
-                    <option value="3">Этап 3</option>
-                </select>
-                <button onclick="setAutoStage()">Выбрать этап</button>
+            <div id="wash-control" class="mode-run-panel" style="display:none;">
+                <p class="mode-run-title">Перегон браги → спирт-сырец</p>
+                <p>Стадия: <span id="wash-stage-name">—</span></p>
+                <p>Время стадии: <span id="wash-stage-time">—</span></p>
+                <p>Цель: <span id="wash-setpoint">—</span></p>
+                <button type="button" class="mode-stop-btn" onclick="stopAutoMode()">Стоп</button>
             </div>
 
-            <div id="autoclave-control" style="display:none;">
+            <div id="spirit-control" class="mode-run-panel" style="display:none;">
+                <p class="mode-run-title">Дробная перегонка (сырец → спирт)</p>
+                <p>Стадия: <span id="spirit-stage-name">—</span></p>
+                <p>Время стадии: <span id="spirit-stage-time">—</span></p>
+                <p>Цель: <span id="spirit-setpoint">—</span></p>
+                <p id="spirit-jump-warn" class="mode-warn" style="display:none;">Скачок температуры куба — мощность снижена</p>
+                <button type="button" class="mode-stop-btn" onclick="stopAutoMode()">Стоп</button>
+            </div>
+
+            <div id="autoclave-control" class="mode-run-panel" style="display:none;">
+                <p class="mode-run-title">Автоклав</p>
+                <p>Стадия: <span id="autoclave-stage-name">—</span></p>
+                <p>Выдержка: <span id="autoclave-hold-time">—</span></p>
+                <p id="autoclave-plateau-note" class="mode-warn" style="display:none;">Принято плато (клапан травит) — держим достигнутую температуру</p>
                 <div>
                     <label>Целевая температура: </label>
                     <input type="number" id="autoclave-target-temp" step="0.1" min="20" max="130" style="width:80px;">
@@ -209,6 +331,23 @@
                 <div style="margin-top: 10px;">
                     <button id="autoclave-toggle-btn" onclick="toggleAutoclaveMode()">Включить</button>
                 </div>
+            </div>
+
+            <div id="fan-control" class="mode-run-panel">
+                <p class="mode-run-title">Вентилятор радиатора</p>
+                <div class="fan-mode-selector">
+                    <label>
+                        <input type="radio" name="fan-mode" value="auto" checked> Авто
+                    </label>
+                    <label>
+                        <input type="radio" name="fan-mode" value="manual"> Ручной
+                    </label>
+                </div>
+                <div id="fan-manual-wrap" class="disabled">
+                    <input type="range" id="manual-fan" min="0" max="100" value="0">
+                    <span id="manual-fan-value">0%</span>
+                </div>
+                <p>Сейчас: <span id="fan-live-speed">—</span>% · <span id="fan-live-mode">авто</span></p>
             </div>
         </section>
         
@@ -248,7 +387,82 @@
         </section>
         
         <section id="statistic-section">
+            <div class="chart-toolbar">
+                <button type="button" id="chart-zoom-in" title="Крупнее">+</button>
+                <button type="button" id="chart-zoom-out" title="Мельче">−</button>
+                <button type="button" id="chart-pan-left" title="Назад">←</button>
+                <button type="button" id="chart-pan-right" title="Вперёд">→</button>
+                <button type="button" id="chart-follow" title="Показать хвост">Сейчас</button>
+                <span id="chart-window-label">окно: —</span>
+            </div>
             <canvas id="chart" width="600" height="300"></canvas>
+            <p class="chart-hint">Колёсико мыши — масштаб, перетаскивание — сдвиг по времени</p>
+        </section>
+
+        <section id="mode-params-settings" class="pid-controller" style="display:none;">
+            <h2>Параметры режимов</h2>
+            <p>Значения сохраняются в устройстве и общие для всех подключений.</p>
+
+            <form class="pid-settings-form" autocomplete="off">
+                <fieldset>
+                    <legend>Дробная перегонка</legend>
+                    <label>Стартовая мощность разогрева, %: <input type="number" step="1" min="0" max="100" data-mode="spirit" data-param="P_heat_start"></label>
+                    <label>T_col_start, °C: <input type="number" step="0.1" data-mode="spirit" data-param="T_col_start"></label>
+                    <label>P_heads_base, %: <input type="number" step="0.1" min="0" max="100" data-mode="spirit" data-param="P_heads_base"></label>
+                    <label>P_heads_step, %: <input type="number" step="0.1" data-mode="spirit" data-param="P_heads_step"></label>
+                    <label>Time_heads_interval, сек: <input type="number" step="1" min="1" data-mode="spirit" data-param="Time_heads_interval"></label>
+                    <label>T_heads_stable, °C: <input type="number" step="0.1" data-mode="spirit" data-param="T_heads_stable"></label>
+                    <label>Полоса стабилизации, °C: <input type="number" step="0.1" data-mode="spirit" data-param="T_heads_band"></label>
+                    <label>Время стабилизации голов, сек: <input type="number" step="1" min="1" data-mode="spirit" data-param="Time_heads_stable"></label>
+                    <label>T_body_end (конец тела), °C: <input type="number" step="0.1" data-mode="spirit" data-param="T_body_end"></label>
+                    <label>Макс. скачок куба, °C: <input type="number" step="0.1" data-mode="spirit" data-param="T_body_jump_max"></label>
+                    <label>Окно скачка, сек: <input type="number" step="1" min="1" data-mode="spirit" data-param="Time_body_jump_window"></label>
+                    <label>P_tails, % (0 = не менять): <input type="number" step="0.1" min="0" max="100" data-mode="spirit" data-param="P_tails"></label>
+                    <label>T_tails_min, °C: <input type="number" step="0.1" data-mode="spirit" data-param="T_tails_min"></label>
+                    <label>T_tails_max, °C: <input type="number" step="0.1" data-mode="spirit" data-param="T_tails_max"></label>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Перегон браги</legend>
+                    <label>Стартовая мощность разогрева, %: <input type="number" step="1" min="0" max="100" data-mode="wash" data-param="P_heat_start"></label>
+                    <label>dT паров колонны, °C: <input type="number" step="0.1" data-mode="wash" data-param="dT_vapor"></label>
+                    <label>Окно dT паров, сек: <input type="number" step="1" min="1" data-mode="wash" data-param="dt_vapor"></label>
+                    <label>P_pot_distill, %: <input type="number" step="0.1" min="0" max="100" data-mode="wash" data-param="P_pot_distill"></label>
+                    <label>T_end_pot, °C: <input type="number" step="0.1" data-mode="wash" data-param="T_end_pot"></label>
+                    <label>Источник T_end_pot (0=куб, 1=колонна): <input type="number" step="1" min="0" max="1" data-mode="wash" data-param="T_end_source"></label>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Автоклав</legend>
+                    <label>T_auto_target, °C: <input type="number" step="0.1" min="0" max="130" data-mode="autoclave" data-param="T_auto_target"></label>
+                    <label>Timer_hold, сек: <input type="number" step="1" min="1" data-mode="autoclave" data-param="Timer_hold"></label>
+                    <label>plateau_dT, °C: <input type="number" step="0.05" data-mode="autoclave" data-param="plateau_dT"></label>
+                    <label>plateau_dt, сек: <input type="number" step="1" min="10" data-mode="autoclave" data-param="plateau_dt"></label>
+                    <label>Гистерезис удержания, °C: <input type="number" step="0.1" data-mode="autoclave" data-param="hysteresis"></label>
+                    <label>Мощность разогрева, %: <input type="number" step="1" min="0" max="100" data-mode="autoclave" data-param="P_heat_max"></label>
+                </fieldset>
+            </form>
+        </section>
+
+        <section id="fan-settings" class="pid-controller" style="display:none;">
+            <h2>Вентилятор радиатора</h2>
+            <p>Авторежим: скорость держится ещё cooldown секунд после того, как температура радиатора упала ниже порога. Ступени от горячего к холодному.</p>
+            <form class="pid-settings-form" autocomplete="off">
+                <fieldset>
+                    <legend>Автоуправление</legend>
+                    <label>Удержание после снижения, сек: <input type="number" step="1" min="0" data-mode="fan" data-param="cooldown_s"></label>
+                    <label>Порог 1, °C: <input type="number" step="0.1" data-mode="fan" data-param="T1"></label>
+                    <label>Скорость 1, %: <input type="number" step="1" min="0" max="100" data-mode="fan" data-param="P1"></label>
+                    <label>Порог 2, °C: <input type="number" step="0.1" data-mode="fan" data-param="T2"></label>
+                    <label>Скорость 2, %: <input type="number" step="1" min="0" max="100" data-mode="fan" data-param="P2"></label>
+                    <label>Порог 3, °C: <input type="number" step="0.1" data-mode="fan" data-param="T3"></label>
+                    <label>Скорость 3, %: <input type="number" step="1" min="0" max="100" data-mode="fan" data-param="P3"></label>
+                    <label>Порог 4, °C: <input type="number" step="0.1" data-mode="fan" data-param="T4"></label>
+                    <label>Скорость 4, %: <input type="number" step="1" min="0" max="100" data-mode="fan" data-param="P4"></label>
+                    <label>Порог 5, °C: <input type="number" step="0.1" data-mode="fan" data-param="T5"></label>
+                    <label>Скорость 5, %: <input type="number" step="1" min="0" max="100" data-mode="fan" data-param="P5"></label>
+                </fieldset>
+            </form>
         </section>
 
         <section id="temp-sensor-settings">

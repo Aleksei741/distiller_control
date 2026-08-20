@@ -21,6 +21,8 @@
 
 #include <manual_mode.h>
 #include <autoclave_mode.h>
+#include <spirit_rectification_mode.h>
+#include <wash_distillation_mode.h>
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -110,16 +112,8 @@ void distiller_control_task(void *arg)
         if((flag_temperature & 3) == 3)
             statistic_sampler(status.temperature_column, status.temperature_kube, status.ten_power);
 
-        if (xSemaphoreTake(g_mutex, portMAX_DELAY)) 
-        {
-            memcpy(&dc_status, &status, sizeof(dc_status_t));            
-            xSemaphoreGive(g_mutex);
-        }
-
         if(get_button_prees_reset_wifi_ap())
             set_default_wifi_ap_settings();
-
-        status.fan = fan_process(status.temperature_radiator);
 
         while(xQueueReceive(qCommand, &cmd, 0) == pdTRUE)
         {
@@ -137,13 +131,27 @@ void distiller_control_task(void *arg)
                     break;
                 case DC_COMMAND_SET_MODE:
                     status.mode = (dc_mode_e)cmd.valuei;
+                    spirit_rectification_mode_reset();
+                    wash_distillation_mode_reset();
+                    autoclave_mode_reset();
+                    status.stage = 0;
+                    status.stage_elapsed_ms = 0;
+                    status.stage_remain_ms = 0;
+                    status.working_setpoint = 0;
+                    status.flags = 0;
+                    ESP_LOGI(TAG, "Set mode: %d", (int)status.mode);
                     break;
                 case DC_COMMAND_SET_FLOW_DIRECTION:
                     manual_mode_set_flow_direction((uint8_t)cmd.valuei);
                     break;
                 case DC_COMMAND_SET_CUBE_TEMPERATURE:
-                    if(status.mode == DC_MODE_AUTOCLAVE)
-                        autoclave_mode_set_need_temperature(cmd.valuef);
+                    autoclave_mode_set_need_temperature(cmd.valuef);
+                    break;
+                case DC_COMMAND_SET_FAN_POWER:
+                    fan_set_manual_speed((uint8_t)cmd.valuei);
+                    break;
+                case DC_COMMAND_SET_FAN_MANUAL:
+                    fan_set_manual(cmd.valuei != 0);
                     break;
                 default:
                     ESP_LOGW(TAG, "Unknown command: %d", cmd.command);
@@ -151,8 +159,30 @@ void distiller_control_task(void *arg)
             }
         }
 
+        if(status.mode != DC_MODE_SPIRIT_RECTIFICATION &&
+           status.mode != DC_MODE_WASH_DISTILLATION &&
+           status.mode != DC_MODE_AUTOCLAVE)
+        {
+            status.stage = 0;
+            status.stage_elapsed_ms = 0;
+            status.stage_remain_ms = 0;
+            status.working_setpoint = 0;
+            status.flags = 0;
+        }
+
         manual_mode_process(&status);
-        autoclave_mode_process(&status);        
+        spirit_rectification_mode_process(&status);
+        wash_distillation_mode_process(&status);
+        autoclave_mode_process(&status);
+
+        status.fan = fan_process(status.temperature_radiator);
+        status.fan_manual = fan_is_manual() ? 1 : 0;
+
+        if (xSemaphoreTake(g_mutex, portMAX_DELAY)) 
+        {
+            memcpy(&dc_status, &status, sizeof(dc_status_t));            
+            xSemaphoreGive(g_mutex);
+        }
 
         vTaskDelay(pdMS_TO_TICKS(100));
     }
@@ -202,6 +232,26 @@ bool get_dc_parameters(dc_parametes_e param, void *out_params)
         memcpy(out_params, &pid, sizeof(PID_t));
         return true;
     }
+    else if(param == DC_PARAM_SPIRIT_RECTIFICATION)
+    {
+        spirit_rectification_mode_get_params((spirit_rectification_params_t *)out_params);
+        return true;
+    }
+    else if(param == DC_PARAM_WASH_DISTILLATION)
+    {
+        wash_distillation_mode_get_params((wash_distillation_params_t *)out_params);
+        return true;
+    }
+    else if(param == DC_PARAM_AUTOCLAVE_MODE)
+    {
+        autoclave_mode_get_params((autoclave_mode_params_t *)out_params);
+        return true;
+    }
+    else if(param == DC_PARAM_RADIATOR_FAN)
+    {
+        fan_get_params((radiator_fan_params_t *)out_params);
+        return true;
+    }
 
     return false;
 }
@@ -232,8 +282,28 @@ bool set_dc_parameters(dc_parametes_e param, void *in_params)
     else if(param == DC_PARAM_AUTOCLAVE_MODE_PID_PARAMETERS)
     {
         PID_t pid = {0};
-        memcpy(&pid.param, in_params, sizeof(PID_t));
+        memcpy(&pid, in_params, sizeof(PID_t));
         autoclave_mode_set_parameters_pid(&pid);
+        return true;
+    }
+    else if(param == DC_PARAM_SPIRIT_RECTIFICATION)
+    {
+        spirit_rectification_mode_set_params((const spirit_rectification_params_t *)in_params);
+        return true;
+    }
+    else if(param == DC_PARAM_WASH_DISTILLATION)
+    {
+        wash_distillation_mode_set_params((const wash_distillation_params_t *)in_params);
+        return true;
+    }
+    else if(param == DC_PARAM_AUTOCLAVE_MODE)
+    {
+        autoclave_mode_set_params((const autoclave_mode_params_t *)in_params);
+        return true;
+    }
+    else if(param == DC_PARAM_RADIATOR_FAN)
+    {
+        fan_set_params((const radiator_fan_params_t *)in_params);
         return true;
     }
         
@@ -268,6 +338,10 @@ void send_dc_command(dc_command_e command, void* value)
             cmd.valuei = *(uint32_t*)value;
         else if(command == DC_COMMAND_SET_CUBE_TEMPERATURE)
             cmd.valuef = *(float*)value;
+        else if(command == DC_COMMAND_SET_FAN_POWER)
+            cmd.valuei = *(uint32_t*)value;
+        else if(command == DC_COMMAND_SET_FAN_MANUAL)
+            cmd.valuei = *(uint32_t*)value;
     }
 
     if (xQueueSend(qCommand, &cmd, 0) != pdTRUE) {

@@ -60,6 +60,7 @@ typedef struct
 // Секция прототипов глобальных функций
 //******************************************************************************
 void PID_Init(PID_t *pid, float Kp, float Ki, float Kd);
+void PID_Reset(PID_t *pid);
 float PID_calc(PID_t *pid, float setpoint, float measurement, float dt);
 
 // --- Kp ---

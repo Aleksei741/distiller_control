@@ -3,6 +3,8 @@ set(SOURCES
     controller/distiller_control.c
     controller/manual_mode.c
     controller/autoclave_mode.c
+    controller/spirit_rectification_mode.c
+    controller/wash_distillation_mode.c
     controller/algorithm/PID.c    
     controller/algorithm/Measure220V.c
     controller/algorithm/statistic_sampler.c
@@ -18,6 +20,7 @@ set(SOURCES
     wifiServer/handlers/wifi_handler.c
     wifiServer/handlers/flow_direction_handler.c
     wifiServer/handlers/api_PID_handler.c
+    wifiServer/handlers/mode_params_handler.c
     periferial/led.c
     periferial/temperature_sensor.c
     periferial/statistic.c

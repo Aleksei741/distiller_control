@@ -18,6 +18,7 @@
 #include "wifi_handler.h"
 #include "flow_direction_handler.h"
 #include "api_PID_handler.h"
+#include "mode_params_handler.h"
 //******************************************************************************
 // Cinstants
 //******************************************************************************
@@ -67,7 +68,7 @@ httpd_handle_t start_webserver(void)
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     httpd_handle_t server = NULL;
     config.uri_match_fn = httpd_uri_match_wildcard;
-    config.max_uri_handlers = 36; // Увеличение количества URI обработчиков
+    config.max_uri_handlers = 40; // Увеличение количества URI обработчиков
     config.lru_purge_enable  = true; // Включение очистки наименее используемых соединений
 
     if (httpd_start(&server, &config) == ESP_OK) 
@@ -121,10 +122,12 @@ httpd_handle_t start_webserver(void)
         httpd_uri_t distiller_ten_uri = { .uri="/api/distiller/ten", .method=HTTP_GET, .handler=set_ten_power_handler };
         httpd_uri_t distiller_cube_temperature_uri = { .uri="/api/distiller/cube_temperature", .method=HTTP_GET, .handler=set_cube_temperature_handler };
         httpd_uri_t distiller_mode_uri = { .uri="/api/distiller/mode", .method=HTTP_GET, .handler=set_mode_distiler_control_handler };
+        httpd_uri_t distiller_fan_uri = { .uri="/api/distiller/fan", .method=HTTP_GET, .handler=set_fan_handler };
         httpd_register_uri_handler(server, &distiller_status_uri);
         httpd_register_uri_handler(server, &distiller_ten_uri);
         httpd_register_uri_handler(server, &distiller_cube_temperature_uri);
         httpd_register_uri_handler(server, &distiller_mode_uri);
+        httpd_register_uri_handler(server, &distiller_fan_uri);
 
         // Регистрация URI обработчиков для управления положением направления потока
         httpd_uri_t set_position_flow_direction_uri = { .uri="/api/flow/position", .method=HTTP_GET, .handler=set_position_flow_direction_handler };
@@ -138,7 +141,12 @@ httpd_handle_t start_webserver(void)
         httpd_uri_t autoclave_mode_set_PID_uri = { .uri="/api/PID/set", .method=HTTP_GET, .handler=api_set_PID_handler };
         httpd_uri_t autoclave_mode_get_PID_uri = { .uri="/api/PID/get", .method=HTTP_GET, .handler=autoclave_mode_get_PID_handler };
         httpd_register_uri_handler(server, &autoclave_mode_set_PID_uri);
-        httpd_register_uri_handler(server, &autoclave_mode_get_PID_uri);    
+        httpd_register_uri_handler(server, &autoclave_mode_get_PID_uri);
+
+        httpd_uri_t mode_params_get_uri = { .uri="/api/mode/params/get", .method=HTTP_GET, .handler=get_mode_params_handler };
+        httpd_uri_t mode_params_set_uri = { .uri="/api/mode/params/set", .method=HTTP_GET, .handler=set_mode_params_handler };
+        httpd_register_uri_handler(server, &mode_params_get_uri);
+        httpd_register_uri_handler(server, &mode_params_set_uri); 
 
         httpd_register_uri_handler(server, &(httpd_uri_t){.uri = "*", .method = HTTP_GET, .handler = not_found_uri_handle});
         httpd_register_uri_handler(server, &(httpd_uri_t){.uri = "*", .method = HTTP_HEAD, .handler = not_found_uri_handle});

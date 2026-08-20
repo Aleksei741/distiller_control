@@ -32,6 +32,10 @@
 #define KEY_FLOW_DIRECTION_ANGLE_3          "A"
 
 #define KEY_AUTOCLAVE_MODE_PID              "B"
+#define KEY_SPIRIT_RECT_PARAMS              "C"
+#define KEY_WASH_DISTILL_PARAMS             "D"
+#define KEY_AUTOCLAVE_MODE_PARAMS           "E"
+#define KEY_RADIATOR_FAN_PARAMS             "F"
 //******************************************************************************
 // Type
 //******************************************************************************
@@ -526,5 +530,290 @@ esp_err_t save_autoclave_mode_pid_parameters(const PID_t *pid)
         pid->param.d_filter
     );
 
+    return err;
+}
+
+//------------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+// Spirit rectification / wash distillation / autoclave parameters
+//------------------------------------------------------------------------------
+void get_default_spirit_rectification_params(spirit_rectification_params_t *out)
+{
+    if(out == NULL)
+        return;
+
+    out->P_heat_start = 100.0f;
+    out->T_col_start = 65.0f;
+    out->P_heads_base = 40.0f;
+    out->P_heads_step = 2.0f;
+    out->Time_heads_interval = 60.0f;
+    out->T_heads_stable = 70.0f;
+    out->T_heads_band = 1.0f;
+    out->Time_heads_stable = 120.0f;
+    out->T_body_end = 96.0f;
+    out->T_body_jump_max = 2.0f;
+    out->Time_body_jump_window = 10.0f;
+    out->P_tails = 0.0f;
+    out->T_tails_min = 98.0f;
+    out->T_tails_max = 100.0f;
+}
+//------------------------------------------------------------------------------
+esp_err_t load_spirit_rectification_params(spirit_rectification_params_t *out)
+{
+    if(out == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("dc", NVS_READONLY, &h);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "load_spirit_rectification_params: nvs_open failed err: %d", err);
+        return err;
+    }
+
+    size_t required_size = sizeof(spirit_rectification_params_t);
+    err = nvs_get_blob(h, KEY_SPIRIT_RECT_PARAMS, out, &required_size);
+    nvs_close(h);
+
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "load_spirit_rectification_params: no saved data err: %d", err);
+        return err;
+    }
+
+    ESP_LOGI(TAG, "load_spirit_rectification_params: T_col_start=%.1f P_heads_base=%.1f T_body_end=%.1f",
+        out->T_col_start, out->P_heads_base, out->T_body_end);
+    return ESP_OK;
+}
+//------------------------------------------------------------------------------
+esp_err_t save_spirit_rectification_params(const spirit_rectification_params_t *in)
+{
+    if(in == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("dc", NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "save_spirit_rectification_params: nvs_open failed err: %d", err);
+        return err;
+    }
+
+    err = nvs_set_blob(h, KEY_SPIRIT_RECT_PARAMS, in, sizeof(spirit_rectification_params_t));
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "save_spirit_rectification_params: nvs_set_blob failed err: %d", err);
+        nvs_close(h);
+        return err;
+    }
+
+    err = nvs_commit(h);
+    nvs_close(h);
+
+    ESP_LOGI(TAG, "save_spirit_rectification_params: T_col_start=%.1f P_heads_base=%.1f T_body_end=%.1f",
+        in->T_col_start, in->P_heads_base, in->T_body_end);
+    return err;
+}
+//------------------------------------------------------------------------------
+void get_default_wash_distillation_params(wash_distillation_params_t *out)
+{
+    if(out == NULL)
+        return;
+
+    out->P_heat_start = 100.0f;
+    out->dT_vapor = 2.0f;
+    out->dt_vapor = 20.0f;
+    out->P_pot_distill = 70.0f;
+    out->T_end_pot = 98.0f;
+    out->T_end_source = 0.0f;
+}
+//------------------------------------------------------------------------------
+esp_err_t load_wash_distillation_params(wash_distillation_params_t *out)
+{
+    if(out == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("dc", NVS_READONLY, &h);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "load_wash_distillation_params: nvs_open failed err: %d", err);
+        return err;
+    }
+
+    size_t required_size = sizeof(wash_distillation_params_t);
+    err = nvs_get_blob(h, KEY_WASH_DISTILL_PARAMS, out, &required_size);
+    nvs_close(h);
+
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "load_wash_distillation_params: no saved data err: %d", err);
+        return err;
+    }
+
+    ESP_LOGI(TAG, "load_wash_distillation_params: P_pot_distill=%.1f T_end_pot=%.1f T_end_source=%.0f",
+        out->P_pot_distill, out->T_end_pot, out->T_end_source);
+    return ESP_OK;
+}
+//------------------------------------------------------------------------------
+esp_err_t save_wash_distillation_params(const wash_distillation_params_t *in)
+{
+    if(in == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("dc", NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "save_wash_distillation_params: nvs_open failed err: %d", err);
+        return err;
+    }
+
+    err = nvs_set_blob(h, KEY_WASH_DISTILL_PARAMS, in, sizeof(wash_distillation_params_t));
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "save_wash_distillation_params: nvs_set_blob failed err: %d", err);
+        nvs_close(h);
+        return err;
+    }
+
+    err = nvs_commit(h);
+    nvs_close(h);
+
+    ESP_LOGI(TAG, "save_wash_distillation_params: P_pot_distill=%.1f T_end_pot=%.1f T_end_source=%.0f",
+        in->P_pot_distill, in->T_end_pot, in->T_end_source);
+    return err;
+}
+//------------------------------------------------------------------------------
+void get_default_autoclave_mode_params(autoclave_mode_params_t *out)
+{
+    if(out == NULL)
+        return;
+
+    out->T_auto_target = 115.0f;
+    out->Timer_hold = 1800.0f;
+    out->plateau_dT = 0.5f;
+    out->plateau_dt = 300.0f;
+    out->hysteresis = 0.5f;
+    out->P_heat_max = 100.0f;
+}
+//------------------------------------------------------------------------------
+esp_err_t load_autoclave_mode_params(autoclave_mode_params_t *out)
+{
+    if(out == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("dc", NVS_READONLY, &h);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "load_autoclave_mode_params: nvs_open failed err: %d", err);
+        return err;
+    }
+
+    size_t required_size = sizeof(autoclave_mode_params_t);
+    err = nvs_get_blob(h, KEY_AUTOCLAVE_MODE_PARAMS, out, &required_size);
+    nvs_close(h);
+
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "load_autoclave_mode_params: no saved data err: %d", err);
+        return err;
+    }
+
+    ESP_LOGI(TAG, "load_autoclave_mode_params: T_auto_target=%.1f Timer_hold=%.0f plateau_dt=%.0f",
+        out->T_auto_target, out->Timer_hold, out->plateau_dt);
+    return ESP_OK;
+}
+//------------------------------------------------------------------------------
+esp_err_t save_autoclave_mode_params(const autoclave_mode_params_t *in)
+{
+    if(in == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("dc", NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "save_autoclave_mode_params: nvs_open failed err: %d", err);
+        return err;
+    }
+
+    err = nvs_set_blob(h, KEY_AUTOCLAVE_MODE_PARAMS, in, sizeof(autoclave_mode_params_t));
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "save_autoclave_mode_params: nvs_set_blob failed err: %d", err);
+        nvs_close(h);
+        return err;
+    }
+
+    err = nvs_commit(h);
+    nvs_close(h);
+
+    ESP_LOGI(TAG, "save_autoclave_mode_params: T_auto_target=%.1f Timer_hold=%.0f plateau_dt=%.0f",
+        in->T_auto_target, in->Timer_hold, in->plateau_dt);
+    return err;
+}
+
+//------------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+// Radiator fan parameters
+//------------------------------------------------------------------------------
+void get_default_radiator_fan_params(radiator_fan_params_t *out)
+{
+    if(out == NULL)
+        return;
+
+    out->cooldown_s = 90.0f;
+    out->T1 = 50.0f;
+    out->P1 = 100.0f;
+    out->T2 = 45.0f;
+    out->P2 = 90.0f;
+    out->T3 = 40.0f;
+    out->P3 = 80.0f;
+    out->T4 = 35.0f;
+    out->P4 = 70.0f;
+    out->T5 = 30.0f;
+    out->P5 = 60.0f;
+}
+//------------------------------------------------------------------------------
+esp_err_t load_radiator_fan_params(radiator_fan_params_t *out)
+{
+    if(out == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("dc", NVS_READONLY, &h);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "load_radiator_fan_params: nvs_open failed err: %d", err);
+        return err;
+    }
+
+    size_t required_size = sizeof(radiator_fan_params_t);
+    err = nvs_get_blob(h, KEY_RADIATOR_FAN_PARAMS, out, &required_size);
+    nvs_close(h);
+
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "load_radiator_fan_params: no saved data err: %d", err);
+        return err;
+    }
+
+    ESP_LOGI(TAG, "load_radiator_fan_params: cooldown=%.0fs T1=%.1f P1=%.0f T5=%.1f P5=%.0f",
+        out->cooldown_s, out->T1, out->P1, out->T5, out->P5);
+    return ESP_OK;
+}
+//------------------------------------------------------------------------------
+esp_err_t save_radiator_fan_params(const radiator_fan_params_t *in)
+{
+    if(in == NULL)
+        return ESP_ERR_INVALID_ARG;
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open("dc", NVS_READWRITE, &h);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "save_radiator_fan_params: nvs_open failed err: %d", err);
+        return err;
+    }
+
+    err = nvs_set_blob(h, KEY_RADIATOR_FAN_PARAMS, in, sizeof(radiator_fan_params_t));
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "save_radiator_fan_params: nvs_set_blob failed err: %d", err);
+        nvs_close(h);
+        return err;
+    }
+
+    err = nvs_commit(h);
+    nvs_close(h);
+
+    ESP_LOGI(TAG, "save_radiator_fan_params: cooldown=%.0fs T1=%.1f P1=%.0f T5=%.1f P5=%.0f",
+        in->cooldown_s, in->T1, in->P1, in->T5, in->P5);
     return err;
 }

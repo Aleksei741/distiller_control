@@ -2,6 +2,7 @@
 //include
 //******************************************************************************
 #include "PID.h"
+#include <stddef.h>
 //******************************************************************************
 // Constants
 //******************************************************************************
@@ -84,6 +85,20 @@ void PID_Init(PID_t *pid, float Kp, float Ki, float Kd)
     pid->status.prev_error = 0.0f;
     pid->status.integral = 0.0f;
     pid->status.prev_deriv = 0.0f;
+}
+//------------------------------------------------------------------------------
+void PID_Reset(PID_t *pid)
+{
+    if(pid == NULL)
+        return;
+
+    pid->status.prev_error = 0.0f;
+    pid->status.integral = 0.0f;
+    pid->status.prev_deriv = 0.0f;
+    pid->status.p_term = 0.0f;
+    pid->status.i_term = 0.0f;
+    pid->status.d_term = 0.0f;
+    pid->status.output = 0.0f;
 }
 
 //------------------------------------------------------------------------------

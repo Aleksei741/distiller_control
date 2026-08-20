@@ -140,7 +140,7 @@ static void modbus_rtu_task(void *arg)
         int resp_len = uart_read_bytes(MODBUS_RTU_UART, response, sizeof(response), pdMS_TO_TICKS(100));
         if (resp_len <= 0)
         {
-            ESP_LOGE(TAG, "No response from slave %d", MODBUS_RTU_UART);
+            ESP_LOGD(TAG, "No response from slave %d", MODBUS_SLAVE_ADR);
             vTaskDelay(pdMS_TO_TICKS(task_period_ms));
             continue;
         }
@@ -150,12 +150,12 @@ static void modbus_rtu_task(void *arg)
 
         if (err != MODBUS_ERR_OK)
         {
-            ESP_LOGE(TAG, "Parse error %d for slave %d, reg %d", 
+            ESP_LOGD(TAG, "Parse error %d for slave %d, reg %d",
                         err, MODBUS_SLAVE_ADR, MODBUS_ANGLE_REG);
         }
         else
         {
-            ESP_LOGI(TAG, "Write OK: slave=%d, reg=%d, value=0x%04X", 
+            ESP_LOGD(TAG, "Write OK: slave=%d, reg=%d, value=0x%04X",
                         MODBUS_SLAVE_ADR, MODBUS_ANGLE_REG, value);
         }
 

@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "distiller_control.h"
+#include "parameters.h"
 #include "PID.h"
 //******************************************************************************
 // Секция определения констант
@@ -13,6 +14,14 @@
 //******************************************************************************
 // Секция определения типов
 //******************************************************************************
+typedef enum
+{
+    AUTOCLAVE_STAGE_IDLE = 0,
+    AUTOCLAVE_STAGE_HEAT,
+    AUTOCLAVE_STAGE_HOLD,
+    AUTOCLAVE_STAGE_DONE
+} autoclave_stage_e;
+
 typedef enum
 {
     AUTOCLAVE_MODE_PARAMETERS_PID,
@@ -25,9 +34,12 @@ typedef enum
 // Секция прототипов глобальных функций
 //******************************************************************************
 void autoclave_mode_process(dc_status_t* status);
+void autoclave_mode_reset(void);
 void autoclave_mode_set_need_temperature(float p);
 void autoclave_mode_set_parameters_pid(const PID_t *pid);
 void autoclave_mode_get_pid(PID_t *pid);
+void autoclave_mode_get_params(autoclave_mode_params_t *out);
+void autoclave_mode_set_params(const autoclave_mode_params_t *in);
 //******************************************************************************
 // Секция определения макросов
 //******************************************************************************

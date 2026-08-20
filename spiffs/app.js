@@ -1,26 +1,35 @@
 //==========================================================================
-//Animation & Visuals
+// Схема колонны и живые параметры
+//
+// Цвет = температура: синий (холодно) → зелёный → жёлтый → красный (горячо).
+// По высоте аппарата градиент идёт от температуры КУБА (низ) к температуре
+// КОЛОННЫ (верх). Если куб уже красный, а верх ещё холодный — труба
+// переливается снизу вверх.
+
 const bubbles = [];
-const maxBubbles = 15;
+const maxBubbles = 18;
 const bubblesGroup = document.getElementById('bubbles-group');
+
+// Область жидкости в кубе (совпадает с clipPath в SVG)
+const CUBE_LIQUID = { x0: 86, x1: 214, yBottom: 536, yTop: 418 };
 
 let currentHeaterPower = 0;
 
 function createBubble() {
-    if (bubbles.length >= maxBubbles || currentHeaterPower < 10) return;
+    if (!bubblesGroup || bubbles.length >= maxBubbles || currentHeaterPower < 8) return;
 
-    const x = 80 + Math.random() * 140;
-    const r = 2 + Math.random() * 3;
-    const speed = 0.5 + (Math.random() * 0.5) + (currentHeaterPower / 200);
+    const x = CUBE_LIQUID.x0 + Math.random() * (CUBE_LIQUID.x1 - CUBE_LIQUID.x0);
+    const r = 1.6 + Math.random() * 3.2;
+    const speed = 0.45 + Math.random() * 0.55 + (currentHeaterPower / 180);
 
     const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     circle.setAttribute('cx', x);
-    circle.setAttribute('cy', 480);
+    circle.setAttribute('cy', CUBE_LIQUID.yBottom);
     circle.setAttribute('r', r);
-    circle.setAttribute('fill', 'rgba(255, 255, 255, 0.6)');
+    circle.setAttribute('fill', 'rgba(255, 255, 255, 0.55)');
     bubblesGroup.appendChild(circle);
 
-    bubbles.push({ el: circle, y: 480, speed });
+    bubbles.push({ el: circle, y: CUBE_LIQUID.yBottom, speed });
 }
 
 function animateBubbles() {
@@ -28,74 +37,251 @@ function animateBubbles() {
         const b = bubbles[i];
         b.y -= b.speed;
         b.el.setAttribute('cy', b.y);
-        if (b.y < 360) {
+        if (b.y < CUBE_LIQUID.yTop) {
             bubblesGroup.removeChild(b.el);
             bubbles.splice(i, 1);
         }
     }
-    if (Math.random() < (currentHeaterPower / 300)) createBubble();
+    if (Math.random() < (currentHeaterPower / 280)) createBubble();
     requestAnimationFrame(animateBubbles);
 }
 animateBubbles();
 
+function lerp(a, b, t) {
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    return a + (b - a) * t;
+}
+
+// Опорные точки шкалы: холодный синий → горячий красный
+const TEMP_PALETTE = [
+    { t: 15,  h: 218, s: 86, l: 56 },
+    { t: 35,  h: 196, s: 78, l: 48 },
+    { t: 55,  h: 92,  s: 68, l: 44 },
+    { t: 75,  h: 42,  s: 94, l: 52 },
+    { t: 95,  h: 12,  s: 90, l: 50 },
+    { t: 115, h: 0,   s: 88, l: 40 }
+];
+
 function tempToColor(temp) {
-    if (temp < 20) return '#3b82f6'; // blue
-    if (temp > 100) return '#e74c3c'; // red
-    if (temp << 60) {
-        const ratio = (temp - 20) / 40;
-        const r = Math.floor(59 + ratio * (46 - 59));
-        const g = Math.floor(130 + ratio * (204 - 130));
-        const b = Math.floor(246 + ratio * (113 - 246));
-        return `rgb(${r}, ${g}, ${b})`;
-    } else {
-        const ratio = (temp - 60) / 40;
-        const r = Math.floor(46 + ratio * (231 - 46));
-        const g = Math.floor(204 + ratio * (76 - 204));
-        const b = Math.floor(113 + ratio * (60 -113));
-        return `rgb(${r}, ${g}, ${b})`;
+    if (!isFinite(temp)) temp = 20;
+    if (temp <= TEMP_PALETTE[0].t) {
+        const p = TEMP_PALETTE[0];
+        return `hsl(${p.h}, ${p.s}%, ${p.l}%)`;
     }
+    const last = TEMP_PALETTE[TEMP_PALETTE.length - 1];
+    if (temp >= last.t) {
+        return `hsl(${last.h}, ${last.s}%, ${last.l}%)`;
+    }
+    for (let i = 0; i < TEMP_PALETTE.length - 1; i++) {
+        const a = TEMP_PALETTE[i];
+        const b = TEMP_PALETTE[i + 1];
+        if (temp <= b.t) {
+            const k = (temp - a.t) / (b.t - a.t);
+            return `hsl(${lerp(a.h, b.h, k)}, ${lerp(a.s, b.s, k)}%, ${lerp(a.l, b.l, k)}%)`;
+        }
+    }
+    return `hsl(${last.h}, ${last.s}%, ${last.l}%)`;
+}
+
+function setStopColor(id, color) {
+    const el = document.getElementById(id);
+    if (el) el.setAttribute('stop-color', color);
+}
+
+function setSwatch(id, color) {
+    const el = document.getElementById(id);
+    if (el) el.style.background = color;
+}
+
+function setAccent(id, color) {
+    const el = document.getElementById(id);
+    if (el) el.style.setProperty('--accent', color);
+}
+
+function powerToColor(percent) {
+    const p = Math.max(0, Math.min(100, percent));
+    if (p < 1) return '#94a3b8';
+    return `hsl(${32 - p * 0.28}, ${70 + p * 0.2}%, ${48 - p * 0.08}%)`;
+}
+
+function fanToColor(percent) {
+    const p = Math.max(0, Math.min(100, percent));
+    if (p < 1) return '#94a3b8';
+    return `hsl(${200 - p * 0.15}, ${60 + p * 0.25}%, ${52 - p * 0.1}%)`;
 }
 
 function updateVisuals(status) {
-    currentHeaterPower = status.ten_power;
-    const cubeColor = tempToColor(status.temperature_kube);
-    document.getElementById('cube-G50').style.stopColor = cubeColor;
-    document.getElementById('cube-G0').style.stopColor = tempToColor(status.temperature_kube - 10);
-    document.getElementById('cube-G100').style.stopColor = tempToColor(status.temperature_kube + 10);
+    currentHeaterPower = status.ten_power || 0;
 
-    const colColor = tempToColor(status.temperature_column);
-    document.getElementById('col-G50').style.stopColor = colColor;
-    document.getElementById('col-G0').style.stopColor = tempToColor(status.temperature_column - 10);
-    document.getElementById('col-G100').style.stopColor = tempToColor(status.temperature_column + 10);
+    const tCube = status.temperature_kube;
+    const tCol = status.temperature_column;
+    const tRad = status.temperature_radiator;
+
+    // Куб: дно чуть горячее поверхности
+    setStopColor('cube-G0',   tempToColor(tCube + 6));
+    setStopColor('cube-G50',  tempToColor(tCube));
+    setStopColor('cube-G100', tempToColor(tCube - 10));
+
+    // Колонна по высоте: низ = куб, верх = датчик колонны
+    setStopColor('col-G0',   tempToColor(tCube));
+    setStopColor('col-G20',  tempToColor(lerp(tCube, tCol, 0.20)));
+    setStopColor('col-G40',  tempToColor(lerp(tCube, tCol, 0.40)));
+    setStopColor('col-G60',  tempToColor(lerp(tCube, tCol, 0.60)));
+    setStopColor('col-G80',  tempToColor(lerp(tCube, tCol, 0.80)));
+    setStopColor('col-G100', tempToColor(tCol));
+
+    // Рубашка холодильника — от температуры радиатора
+    setStopColor('rad-G0',   tempToColor(tRad - 8));
+    setStopColor('rad-G100', tempToColor(tRad + 4));
+
+    const glow = document.getElementById('heat-glow');
+    if (glow) {
+        const power = Math.max(0, Math.min(100, currentHeaterPower));
+        glow.setAttribute('opacity', (power / 100) * 0.55);
+    }
+
+    const drops = document.getElementById('product-drops');
+    if (drops) {
+        const boiling = currentHeaterPower > 8 && tCol > 35;
+        drops.style.opacity = boiling ? '1' : '0.15';
+    }
+
+    const cubeColor = tempToColor(tCube);
+    const colColor = tempToColor(tCol);
+    const tenColor = powerToColor(currentHeaterPower);
+    const fanColor = fanToColor(status.fan);
+    const radColor = tempToColor(tRad);
+
+    setAccent('param-cube', cubeColor);
+    setAccent('param-column', colColor);
+    setAccent('param-ten', tenColor);
+    setAccent('param-fan', fanColor);
+    setAccent('param-radiator', radColor);
+    setSwatch('param-cube-swatch', cubeColor);
+    setSwatch('param-column-swatch', colColor);
+    setSwatch('param-ten-swatch', tenColor);
+    setSwatch('param-fan-swatch', fanColor);
+    setSwatch('param-radiator-swatch', radColor);
+
+    const svgCube = document.getElementById('svg-temp-cube');
+    const svgCol = document.getElementById('svg-temp-column');
+    if (svgCube && isFinite(tCube)) svgCube.textContent = tCube.toFixed(1);
+    if (svgCol && isFinite(tCol)) svgCol.textContent = tCol.toFixed(1);
 }
 
 //==========================================================================
 // Функции для работы с управлением
+//
+// У устройства может быть несколько открытых страниц (телефоны/ПК).
+// Источник истины — ESP32: раз в секунду читаем /api/distiller/status
+// и рисуем ОДИНАКОВЫЙ режим/стадию на всех экранах.
+
 let isUserSetManualPower = true;
 let isPauseManualPower = false; 
 let isUserSetMode = true;
 let isPauseSetMode = false;
+let isUserSetFan = true;
+let isPauseSetFan = false;
+
+// Соответствие radio value ↔ число режима в прошивке (dc_mode_e)
+const MODE_BY_VALUE = {
+    'manual': 0,
+    'wash-distillation': 1,
+    'spirit-rectification': 2,
+    'autoclave': 3
+};
+const VALUE_BY_MODE = {
+    0: 'manual',
+    1: 'wash-distillation',
+    2: 'spirit-rectification',
+    3: 'autoclave'
+};
+const MODE_TITLE = {
+    0: 'Ручной',
+    1: 'Перегон браги',
+    2: 'Дробная перегонка',
+    3: 'Автоклав'
+};
+
+// Имена стадий по режиму. Индекс = status.stage с контроллера.
+const STAGE_TITLE = {
+    1: { 0: 'Ожидание', 1: 'Разогрев', 2: 'Дистилляция', 3: 'Завершение' },
+    2: { 0: 'Ожидание', 1: 'Разогрев', 2: 'Отбор голов', 3: 'Отбор тела', 4: 'Отбор хвостов', 5: 'Завершение' },
+    3: { 0: 'Ожидание', 1: 'Разогрев', 2: 'Выдержка', 3: 'Завершение' }
+};
+
+function formatDurationMs(ms) {
+    if (!ms || ms < 0) ms = 0;
+    const totalSeconds = Math.floor(ms / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    const hStr = hours.toString().padStart(2, '0');
+    const mStr = minutes.toString().padStart(2, '0');
+    const sStr = seconds.toString().padStart(2, '0');
+    return `${hStr}:${mStr}:${sStr}`;
+}
+
+function stageTitle(mode, stage) {
+    const table = STAGE_TITLE[mode];
+    if (!table) return '—';
+    return table[stage] || ('#' + stage);
+}
+
+// Показать панель выбранного режима (не отправляет команду на ESP)
+function showModePanels(value) {
+    const ids = ['manual-control', 'wash-control', 'spirit-control', 'autoclave-control'];
+    ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = 'none';
+    });
+
+    if (value === 'manual') {
+        const el = document.getElementById('manual-control');
+        if (el) el.style.display = 'block';
+    } else if (value === 'wash-distillation') {
+        const el = document.getElementById('wash-control');
+        if (el) el.style.display = 'block';
+    } else if (value === 'spirit-rectification') {
+        const el = document.getElementById('spirit-control');
+        if (el) el.style.display = 'block';
+    } else if (value === 'autoclave') {
+        const el = document.getElementById('autoclave-control');
+        if (el) el.style.display = 'block';
+    }
+}
+
+// Отправить номер режима на контроллер
+async function sendMode(modeNumber) {
+    try {
+        const response = await fetch(`/api/distiller/mode?mode=${modeNumber}`);
+        if (response.ok)
+            console.log(`success set mode: ${modeNumber}`);
+        else
+            console.warn('set mode HTTP', response.status);
+    } catch (err) {
+        console.error('Ошибка смены режима:', err);
+    }
+}
+
+function stopAutoMode() {
+    // Стоп любого авторежима = ручной, нагрев выключит прошивка
+    isPauseSetMode = true;
+    sendMode(0);
+}
 
 //Переключатель режима управления
 document.querySelectorAll('input[name="mode"]').forEach(el => 
 {
     el.addEventListener('change', () =>
     {
-        document.getElementById('manual-control').style.display = 'none';
-        document.getElementById('auto-control').style.display = 'none';
-        document.getElementById('autoclave-control').style.display = 'none';
-        
-        if (el.value === 'manual') 
-        {
-            document.getElementById('manual-control').style.display = 'block';
-        } 
-        else if (el.value === 'autoclave')
-        {
-            document.getElementById('autoclave-control').style.display = 'block';
-        }
-        else 
-        {
-            document.getElementById('auto-control').style.display = 'block';
+        showModePanels(el.value);
+
+        // Команду шлём только если radio нажал человек, а не опрос статуса
+        if (isUserSetMode) {
+            isPauseSetMode = true;
+            sendMode(MODE_BY_VALUE[el.value] ?? 0);
         }
     });
 });
@@ -139,35 +325,148 @@ async function setManualPower()
     }
 }
 
-function setAutoStage() 
-{
-    const stage = document.getElementById('auto-stage').value;
-    fetch(`/api/distiller/mode?stage=${stage}`)
-        .then(res => res.json())
-        .then(alert);
+//==========================================================================
+// Вентилятор радиатора
+// Авто — ступени по температуре из настроек.
+// Ручной — ползунок, общий для всех клиентов (источник истины — ESP32).
+
+async function sendFan(query) {
+    try {
+        const response = await fetch(`/api/distiller/fan?${query}`);
+        if (response.ok)
+            console.log('success /api/distiller/fan?' + query);
+        else
+            console.warn('fan HTTP', response.status);
+    } catch (error) {
+        console.error('Ошибка сети вентилятора:', error);
+    }
+}
+
+function setFanManualWrapEnabled(manual) {
+    const wrap = document.getElementById('fan-manual-wrap');
+    if (!wrap) return;
+    if (manual) wrap.classList.remove('disabled');
+    else wrap.classList.add('disabled');
+}
+
+const fanSlider = document.getElementById('manual-fan');
+if (fanSlider) {
+    fanSlider.addEventListener('change', () => {
+        if (!isUserSetFan) return;
+        isPauseSetFan = true;
+        sendFan('power=' + fanSlider.value);
+    });
+    fanSlider.addEventListener('input', (e) => {
+        const label = document.getElementById('manual-fan-value');
+        if (label) label.innerText = e.target.value + '%';
+        if (isUserSetFan) isPauseSetFan = true;
+    });
+}
+
+document.querySelectorAll('input[name="fan-mode"]').forEach(el => {
+    el.addEventListener('change', () => {
+        if (!isUserSetFan) return;
+        isPauseSetFan = true;
+        const manual = el.value === 'manual';
+        setFanManualWrapEnabled(manual);
+        if (manual) {
+            const p = document.getElementById('manual-fan').value;
+            sendFan('manual=1&power=' + p);
+        } else {
+            sendFan('manual=0');
+        }
+    });
+});
+
+function setFanControl(status) {
+    setText('fan-live-speed', String(status.fan));
+    setText('fan-live-mode', status.fan_manual ? 'ручной' : 'авто');
+
+    if (isPauseSetFan) return;
+
+    isUserSetFan = false;
+    const want = status.fan_manual ? 'manual' : 'auto';
+    const radio = document.querySelector(`input[name="fan-mode"][value="${want}"]`);
+    if (radio) radio.checked = true;
+    setFanManualWrapEnabled(!!status.fan_manual);
+
+    if (fanSlider && status.fan_manual) {
+        fanSlider.value = status.fan;
+        const label = document.getElementById('manual-fan-value');
+        if (label) label.innerText = status.fan + '%';
+    }
+    isUserSetFan = true;
 }
 
 async function toggleAutoclaveMode() {
     const btn = document.getElementById('autoclave-toggle-btn');
     let newMode = 0; // manual
-    if (btn.innerText === "Включить") {
+    if (btn && btn.innerText === "Включить") {
         newMode = 3; // autoclave
     }
-    
-    try {
-        const response = await fetch(`/api/distiller/mode?mode=${newMode}`);
-        if(response.ok) {
-            console.log(`success set mode: ${newMode}`);
-        }
-    } catch(err) {
-        console.error(err);
-    }
+    isPauseSetMode = true;
+    await sendMode(newMode);
 }
 
-// Функция для программной установки значения БЕЗ вызова setManualPower
+function setText(id, text) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+}
+
+// Обновить полосу режима — вызывается всегда, с любой открытой вкладки
+function updateRunStatusBar(status) {
+    const modeName = MODE_TITLE[status.mode] || ('#' + status.mode);
+    const stName = (status.mode === 0) ? '—' : stageTitle(status.mode, status.stage);
+    setText('run-status-mode', 'Режим: ' + modeName);
+    setText('run-status-stage', 'Стадия: ' + stName);
+    setText('run-status-temps',
+        'Куб ' + status.temperature_kube.toFixed(1) + '°C / Колонна ' +
+        status.temperature_column.toFixed(1) + '°C');
+    setText('run-status-power', 'ТЭН ' + Math.round(status.ten_power) + '%');
+    setText('run-status-fan', 'Вент ' + status.fan + '%' + (status.fan_manual ? ' руч.' : ' авто'));
+
+    let extra = '';
+    if (status.flags & 0x1) extra = 'плато клапана';
+    if (status.flags & 0x2) extra = extra ? extra + ', скачок куба' : 'скачок куба';
+    if (status.flags & 0x4) extra = extra ? extra + ', завершено' : 'завершено';
+    if (status.mode === 3 && status.stage === 2 && status.stage_remain_ms > 0) {
+        extra = (extra ? extra + ' · ' : '') + 'осталось ' + formatDurationMs(status.stage_remain_ms);
+    }
+    setText('run-status-extra', extra);
+}
+
+function updateModePanels(status) {
+    const setpoint = (status.working_setpoint > 0) ? (status.working_setpoint.toFixed(1) + ' °C') : '—';
+    const elapsed = formatDurationMs(status.stage_elapsed_ms);
+
+    setText('wash-stage-name', stageTitle(1, status.mode === 1 ? status.stage : 0));
+    setText('wash-stage-time', status.mode === 1 ? elapsed : '—');
+    setText('wash-setpoint', status.mode === 1 ? setpoint : '—');
+
+    setText('spirit-stage-name', stageTitle(2, status.mode === 2 ? status.stage : 0));
+    setText('spirit-stage-time', status.mode === 2 ? elapsed : '—');
+    setText('spirit-setpoint', status.mode === 2 ? setpoint : '—');
+    const jumpWarn = document.getElementById('spirit-jump-warn');
+    if (jumpWarn) jumpWarn.style.display = (status.mode === 2 && (status.flags & 0x2)) ? 'block' : 'none';
+
+    setText('autoclave-stage-name', stageTitle(3, status.mode === 3 ? status.stage : 0));
+    const holdEl = document.getElementById('autoclave-hold-time');
+    if (holdEl) {
+        if (status.mode === 3 && status.stage === 2)
+            holdEl.textContent = 'осталось ' + formatDurationMs(status.stage_remain_ms) +
+                ' (прошло ' + elapsed + ')';
+        else if (status.mode === 3)
+            holdEl.textContent = elapsed;
+        else
+            holdEl.textContent = '—';
+    }
+    const plateauNote = document.getElementById('autoclave-plateau-note');
+    if (plateauNote) plateauNote.style.display = (status.mode === 3 && (status.flags & 0x1)) ? 'block' : 'none';
+}
+
+// Синхронизация органов управления с фактическим состоянием ESP32
 function setControl(status) 
 {    
-    isUserSetControl = false;
     if(!isPauseManualPower)
     {
         document.getElementById('manual-power').value = Math.round(status.ten_power);
@@ -185,8 +484,26 @@ function setControl(status)
         }
     }
 
+    // Радиокнопки: не перебивать клик пользователя в этом же цикле
+    if (!isPauseSetMode) {
+        const want = VALUE_BY_MODE[status.mode] || 'manual';
+        const radio = document.querySelector(`input[name="mode"][value="${want}"]`);
+        if (radio && !radio.checked) {
+            isUserSetMode = false;
+            radio.checked = true;
+            showModePanels(want);
+            isUserSetMode = true;
+        } else if (radio && radio.checked) {
+            showModePanels(want);
+        }
+    }
+
+    updateModePanels(status);
+    setFanControl(status);
+
     isPauseManualPower = false;
-    isUserSetControl = true;
+    isPauseSetMode = false;
+    isPauseSetFan = false;
 }
 
 //==========================================================================
@@ -198,12 +515,15 @@ async function getDistillerStatus() {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         
         const buffer = await response.arrayBuffer();
+        // Старый пакет 28 байт, новый — 48 (стадия, таймеры, уставка, флаги)
         if (buffer.byteLength < 28) 
             {
             throw new Error(`Недостаточно данных: получено ${buffer.byteLength}, ожидается 28`);
         }
         console.log("Статус ответа:", response.status, response.statusText, "ok =", response.ok, "данные:", buffer);
         const view = new DataView(buffer);
+        const extra = buffer.byteLength >= 48;
+        const hasFanMode = buffer.byteLength >= 52;
         return {
             mode:                 view.getUint32(0,  true),   // offset 0 — целое число
             temperature_column:   view.getFloat32(4,  true),  // offset 4
@@ -211,7 +531,13 @@ async function getDistillerStatus() {
             temperature_radiator: view.getFloat32(12, true),  // offset 12
             ten_power:            view.getFloat32(16, true),  // offset 16
             voltage_220V:         view.getFloat32(20, true),  // offset 20
-            fan:                  view.getUint32(24, true)    // offset 24
+            fan:                  view.getUint32(24, true),   // offset 24
+            stage:                extra ? view.getUint32(28, true) : 0,
+            stage_elapsed_ms:     extra ? view.getUint32(32, true) : 0,
+            stage_remain_ms:      extra ? view.getUint32(36, true) : 0,
+            working_setpoint:     extra ? view.getFloat32(40, true) : 0,
+            flags:                extra ? view.getUint32(44, true) : 0,
+            fan_manual:           hasFanMode ? view.getUint32(48, true) : 0
         };
     } catch (error) {
         console.error('Ошибка получения статуса:', error);
@@ -229,29 +555,43 @@ document.addEventListener('DOMContentLoaded', function()
 // Обновить отображение статуса перегонного аппарата
 async function updateDistillerStatus() 
 {   
-    const panel = document.getElementById('status-section');
-    if(panel.style.display == 'none') return;
-
     const status = await getDistillerStatus();
     if (!status) return; // ошибка запроса
+
+    // Полоса режима обновляется на ЛЮБОМ экране — иначе второй клиент
+    // на «Настройках» не увидит, что первый запустил перегон.
+    updateRunStatusBar(status);
+    setControl(status);
+
+    const panel = document.getElementById('status-section');
+    const panelVisible = panel && getComputedStyle(panel).display !== 'none';
+    if (!panelVisible) return;
     
     updateVisuals(status);
 
-    document.getElementById('temp-cube').textContent = status.temperature_kube.toFixed(2);
-    document.getElementById('temp-column').textContent = status.temperature_column.toFixed(2);
-    document.getElementById('ten-power').textContent = status.ten_power.toFixed(2);
+    document.getElementById('temp-cube').textContent = status.temperature_kube.toFixed(1);
+    document.getElementById('temp-column').textContent = status.temperature_column.toFixed(1);
+    document.getElementById('ten-power').textContent = Math.round(status.ten_power);
     document.getElementById('fan-speed-percent').textContent = status.fan;
-    document.getElementById('radiator-temperature').textContent = status.temperature_radiator.toFixed(0);
-    setControl(status);
+    document.getElementById('radiator-temperature').textContent = status.temperature_radiator.toFixed(1);
 }
 
 //==========================================================================
-// Статистика
+// Статистика / график
+//
+// Все точки копятся в statisticData. На canvas рисуем только «окно»:
+// viewStart + viewCount. Так можно масштабировать и листать влево/вправо
+// без плагина zoom (его нет в SPIFFS, только chart.umd.min.js).
 
-// Глобальные переменные для графика
-let statisticData = [];       // массив полученных элементов
+let statisticData = [];       // массив полученных элементов {time, heater, column, kube}
 let lastReceivedIndex = 0;    // индекс последнего элемента на клиенте
 let updatingStatistic = false; // флаг, что обновление идет
+
+let viewStart = 0;            // индекс первой видимой точки
+let viewCount = 300;          // сколько точек видно (масштаб по X)
+let followLive = true;        // если true — окно приклеено к хвосту
+const VIEW_MIN = 20;
+const VIEW_MAX = 4000;
 
 // Инициализация графика
 const ctx = document.getElementById('chart').getContext('2d');
@@ -296,6 +636,121 @@ const chart = new Chart(ctx, {
     }
 });
 
+function clampView() {
+    const total = statisticData.length;
+    if (viewCount < VIEW_MIN) viewCount = VIEW_MIN;
+    if (viewCount > VIEW_MAX) viewCount = VIEW_MAX;
+    if (total === 0) {
+        viewStart = 0;
+        return;
+    }
+    if (viewCount > total) viewCount = total;
+    const maxStart = Math.max(0, total - viewCount);
+    if (followLive) viewStart = maxStart;
+    if (viewStart < 0) viewStart = 0;
+    if (viewStart > maxStart) viewStart = maxStart;
+}
+
+function refreshChartWindow() {
+    clampView();
+    const end = Math.min(statisticData.length, viewStart + viewCount);
+    const slice = statisticData.slice(viewStart, end);
+
+    chart.data.labels = slice.map(item => formatTimeFromMs(item.time));
+    chart.data.datasets[0].data = slice.map(item => item.kube);
+    chart.data.datasets[1].data = slice.map(item => item.column);
+    chart.data.datasets[2].data = slice.map(item => item.heater);
+
+    const label = document.getElementById('chart-window-label');
+    if (label) {
+        if (statisticData.length === 0)
+            label.textContent = 'окно: нет данных';
+        else
+            label.textContent = `окно: ${viewStart + 1}–${end} из ${statisticData.length}` +
+                (followLive ? ' (живой хвост)' : '');
+    }
+
+    const panel = document.getElementById('statistic-section');
+    if (panel && getComputedStyle(panel).display !== 'none') {
+        chart.update('none');
+    }
+}
+
+function chartZoom(factor, centerRatio) {
+    // factor < 1 — крупнее (меньше точек), > 1 — мельче
+    if (typeof centerRatio !== 'number') centerRatio = 0.5;
+    const oldCount = viewCount;
+    const center = viewStart + oldCount * centerRatio;
+    followLive = false;
+    viewCount = Math.round(oldCount * factor);
+    clampView();
+    viewStart = Math.round(center - viewCount * centerRatio);
+    refreshChartWindow();
+}
+
+function chartPan(deltaPoints) {
+    followLive = false;
+    viewStart += deltaPoints;
+    refreshChartWindow();
+}
+
+function chartFollowNow() {
+    followLive = true;
+    refreshChartWindow();
+}
+
+function bindChartControls() {
+    const zoomIn = document.getElementById('chart-zoom-in');
+    const zoomOut = document.getElementById('chart-zoom-out');
+    const panLeft = document.getElementById('chart-pan-left');
+    const panRight = document.getElementById('chart-pan-right');
+    const followBtn = document.getElementById('chart-follow');
+    const canvas = document.getElementById('chart');
+
+    if (zoomIn) zoomIn.addEventListener('click', () => chartZoom(0.7, 0.5));
+    if (zoomOut) zoomOut.addEventListener('click', () => chartZoom(1.4, 0.5));
+    if (panLeft) panLeft.addEventListener('click', () => chartPan(-Math.max(10, Math.floor(viewCount * 0.25))));
+    if (panRight) panRight.addEventListener('click', () => chartPan(Math.max(10, Math.floor(viewCount * 0.25))));
+    if (followBtn) followBtn.addEventListener('click', chartFollowNow);
+
+    if (!canvas) return;
+
+    // Колёсико: масштаб вокруг курсора. preventDefault — страница не скроллится.
+    canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const ratio = rect.width > 0 ? ((e.clientX - rect.left) / rect.width) : 0.5;
+        chartZoom(e.deltaY > 0 ? 1.2 : 0.8, ratio);
+    }, { passive: false });
+
+    // Перетаскивание мышью/пальцем: сдвиг окна по X
+    let drag = null;
+    canvas.addEventListener('pointerdown', (e) => {
+        drag = { x: e.clientX, start: viewStart };
+        followLive = false;
+        canvas.setPointerCapture(e.pointerId);
+        canvas.style.cursor = 'grabbing';
+    });
+    canvas.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const rect = canvas.getBoundingClientRect();
+        const pxPerPoint = (viewCount > 0 && rect.width > 0) ? (rect.width / viewCount) : 1;
+        const dx = e.clientX - drag.x;
+        viewStart = drag.start - Math.round(dx / pxPerPoint);
+        refreshChartWindow();
+    });
+    const endDrag = (e) => {
+        if (!drag) return;
+        drag = null;
+        canvas.style.cursor = 'grab';
+        try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+}
+
+document.addEventListener('DOMContentLoaded', bindChartControls);
+
 function formatTimeFromMs(ms) {
     const totalSeconds = Math.floor(ms / 1000);
     const hours = Math.floor(totalSeconds / 3600);
@@ -312,30 +767,7 @@ function formatTimeFromMs(ms) {
 
 function appendStatisticToChart(item) 
 {
-    // Преобразуем timestamp в читаемое время
-    const time = formatTimeFromMs(item.time);
-    
-    // console.log(`Заносим в график time ${time} kube ${item.kube} column ${item.column} heater ${item.heater}`);
-
-    // Добавляем метку времени
-    chart.data.labels.push(time);
-
-    // Добавляем значения в datasets
-    chart.data.datasets[0].data.push(item.kube);      // Температура куба
-    chart.data.datasets[1].data.push(item.column);    // Температура колонны
-    chart.data.datasets[2].data.push(item.heater);    // Мощность ТЭНа
-
-    // Ограничим длину графика (например, последние 300 точек)
-    if (chart.data.labels.length > 300) {
-        chart.data.labels.shift();
-        chart.data.datasets.forEach(ds => ds.data.shift());
-    }
-
-    // Обновляем график только если панель видима
-    const panel = document.getElementById('statistic-section');
-    if (panel && panel.style.display !== 'none') {
-        chart.update();
-    }
+    statisticData.push(item);
 }
 
 async function lockStatisticBuffer() 
@@ -486,15 +918,18 @@ async function updateStatisticSection()
     }
 
     // Блокируем
-    locked = await lockStatisticBuffer();
-        if (!locked) return;
+    const locked = await lockStatisticBuffer();
+    if (!locked) {
+        updatingStatistic = false;
+        return;
+    }
 
     // Получаем текущий статус буфера
     const status = await getStatisticBufferStatus();
     if (!status) 
     {
         await unlockStatisticBuffer();
-        locked = false;
+        updatingStatistic = false;
         return;
     }
     const { first_index, latest_index } = status;
@@ -510,15 +945,14 @@ async function updateStatisticSection()
 
         if (allData && allData.length > 0) 
         {
-            statisticData.push(...allData);
             lastReceivedIndex = latest_index;
             allData.forEach(item => appendStatisticToChart(item));
+            refreshChartWindow();
         }
     }
     else 
     {
         await unlockStatisticBuffer();
-        locked = false;
     }
 
     updatingStatistic = false;
@@ -549,19 +983,29 @@ function switchSections(current = "control") {
     folowDirectionSection.style.display = 'none';
     const pidAutoclaveSection = document.getElementById('pid-autoclave');
     if (pidAutoclaveSection) pidAutoclaveSection.style.display = 'none';
+    const modeParamsSection = document.getElementById('mode-params-settings');
+    if (modeParamsSection) modeParamsSection.style.display = 'none';
+    const fanSettingsSection = document.getElementById('fan-settings');
+    if (fanSettingsSection) fanSettingsSection.style.display = 'none';
     
     if (current == "control") {
         statusSection.style.display = 'block';
         controlSection.style.display = 'block';
     } else if (current == "statistic") {
         statisticSection.style.display = 'block';
+        refreshChartWindow();
     } else if (current == "tempsensor") {
         tempSensorSection.style.display = 'block';
     } else if (current == "flowdirection") {
         folowDirectionSection.style.display = 'block';
     } else if (current == 'pid-autoclave') {
-        const pidAutoclaveSection = document.getElementById('pid-autoclave');
         if (pidAutoclaveSection) pidAutoclaveSection.style.display = 'block';
+    } else if (current == 'mode-params') {
+        if (modeParamsSection) modeParamsSection.style.display = 'block';
+        loadAllModeParams();
+    } else if (current == 'fan') {
+        if (fanSettingsSection) fanSettingsSection.style.display = 'block';
+        loadFanParams();
     }
 }
 
@@ -1022,21 +1466,12 @@ function GUI_SetPIDAutoclave(section_name, param, value)
 async function getPIDParameters(module) 
 {
     const pidPanel = document.getElementById('pid-autoclave');
-    const autoControl = document.getElementById('autoclave-control');
     const isPidVisible = pidPanel && getComputedStyle(pidPanel).display !== 'none';
-    const isAutoVisible = autoControl && getComputedStyle(autoControl).display !== 'none';
 
-    if (!isPidVisible && !isAutoVisible) return;
+    if (!isPidVisible) return;
 
     const pid = await requestGetPIDParameters("autoclave_mode");
     if (!pid) return;
-
-    if (isAutoVisible) {
-        const targetTempInput = document.getElementById('autoclave-target-temp');
-        if (targetTempInput && document.activeElement !== targetTempInput) {
-            targetTempInput.value = pid.status.setpoint.toFixed(1);
-        }
-    }
 
     if (isPidVisible) {
         GUI_SetPIDAutoclave("pid-autoclave", "Kp", pid.param.Kp);
@@ -1076,10 +1511,117 @@ document.addEventListener('DOMContentLoaded', function()
     }
 });
 
-async function getFollowDirectionSettings() 
-{
-    
+//==========================================================================
+// Параметры авторежимов
+// Бинарный ответ: подряд float32 little-endian в том же порядке, что структуры C.
+
+const MODE_PARAM_FIELDS = {
+    spirit: [
+        'P_heat_start', 'T_col_start', 'P_heads_base', 'P_heads_step',
+        'Time_heads_interval', 'T_heads_stable', 'T_heads_band', 'Time_heads_stable',
+        'T_body_end', 'T_body_jump_max', 'Time_body_jump_window',
+        'P_tails', 'T_tails_min', 'T_tails_max'
+    ],
+    wash: [
+        'P_heat_start', 'dT_vapor', 'dt_vapor', 'P_pot_distill', 'T_end_pot', 'T_end_source'
+    ],
+    autoclave: [
+        'T_auto_target', 'Timer_hold', 'plateau_dT', 'plateau_dt', 'hysteresis', 'P_heat_max'
+    ],
+    fan: [
+        'cooldown_s', 'T1', 'P1', 'T2', 'P2', 'T3', 'P3', 'T4', 'P4', 'T5', 'P5'
+    ]
+};
+
+async function setModeParam(mode, parameter, value) {
+    try {
+        const url = `/api/mode/params/set?mode=${encodeURIComponent(mode)}&parameter=${encodeURIComponent(parameter)}&value=${encodeURIComponent(value)}`;
+        const resp = await fetch(url);
+        if (!resp.ok) {
+            console.error('setModeParam HTTP', resp.status);
+            return false;
+        }
+        console.log('setModeParam', mode, parameter, value);
+        return true;
+    } catch (e) {
+        console.error('setModeParam', e);
+        return false;
+    }
 }
 
+async function getModeParams(mode) {
+    try {
+        const resp = await fetch(`/api/mode/params/get?mode=${encodeURIComponent(mode)}`);
+        if (!resp.ok) return null;
+        const buf = await resp.arrayBuffer();
+        const fields = MODE_PARAM_FIELDS[mode];
+        if (!fields) return null;
+        const need = fields.length * 4;
+        if (buf.byteLength < need) {
+            console.error('getModeParams: мало байт', buf.byteLength, 'нужно', need);
+            return null;
+        }
+        const view = new DataView(buf);
+        const out = {};
+        fields.forEach((name, i) => {
+            out[name] = view.getFloat32(i * 4, true);
+        });
+        return out;
+    } catch (e) {
+        console.error('getModeParams', e);
+        return null;
+    }
+}
+
+function fillModeParamInputs(mode, values, rootSelector) {
+    if (!values) return;
+    const root = rootSelector ? document.querySelector(rootSelector) : document;
+    if (!root) return;
+    root.querySelectorAll(`input[data-mode="${mode}"]`).forEach(input => {
+        // Не сбивать человека, который сейчас печатает в этом поле
+        if (document.activeElement === input) return;
+        const key = input.dataset.param;
+        if (key in values) input.value = values[key];
+    });
+}
+
+async function loadFanParams() {
+    const panel = document.getElementById('fan-settings');
+    if (!panel || getComputedStyle(panel).display === 'none') return;
+    const fan = await getModeParams('fan');
+    fillModeParamInputs('fan', fan, '#fan-settings');
+}
+
+async function loadAllModeParams() {
+    const panel = document.getElementById('mode-params-settings');
+    const settingsVisible = panel && getComputedStyle(panel).display !== 'none';
+
+    if (settingsVisible) {
+        const spirit = await getModeParams('spirit');
+        fillModeParamInputs('spirit', spirit);
+        const wash = await getModeParams('wash');
+        fillModeParamInputs('wash', wash);
+    }
+
+    const autoclave = await getModeParams('autoclave');
+    if (settingsVisible) fillModeParamInputs('autoclave', autoclave);
+
+    // Поле цели на панели автоклава — то же T_auto_target, общее для всех клиентов
+    const target = document.getElementById('autoclave-target-temp');
+    if (target && autoclave && document.activeElement !== target) {
+        target.value = autoclave.T_auto_target;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('#mode-params-settings input[data-mode], #fan-settings input[data-mode]').forEach(input => {
+        input.addEventListener('change', () => {
+            setModeParam(input.dataset.mode, input.dataset.param, input.value);
+        });
+    });
+    loadAllModeParams();
+    setInterval(loadAllModeParams, 2500);
+    setInterval(loadFanParams, 2500);
+});
 
 //==========================================================================
